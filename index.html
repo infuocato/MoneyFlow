@@ -31,6 +31,83 @@ for(var k in x.v)document.documentElement.style.setProperty(k,x.v[k]);if(m)m.set
 </head>
 <body>
 
+<!-- ═════════ SETUP (prima apertura) ═════════ -->
+<div id="setupPage" class="page">
+  <header class="top ob-hero">
+    <div class="ob-bar">
+      <button class="icon-btn" id="setup-back" onclick="setupBack()" aria-label="Back" style="visibility:hidden"><i class="fas fa-chevron-left"></i></button>
+      <div class="ob-dots" id="obDots" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i></div>
+      <span class="ob-spacer"></span>
+    </div>
+    <div class="ob-logo"><i class="fas fa-wallet"></i></div>
+    <div class="ob-brand">MoneyFlow</div>
+    <div class="ob-tag" id="ob-tag">Your money, under control</div>
+  </header>
+  <main class="body tight ob-body">
+
+    <section class="ob-step" id="setup-s1">
+      <h1 class="ob-title" id="setup-t1">Welcome</h1>
+      <p class="ob-sub" id="setup-sub1">Choose your language to get started</p>
+      <div class="lang-grid">
+        <div class="lang-btn active" data-lang="en" onclick="setLang('en',this)" role="button" tabindex="0"><span class="lang-flag">🇬🇧</span>English</div>
+        <div class="lang-btn" data-lang="it" onclick="setLang('it',this)" role="button" tabindex="0"><span class="lang-flag">🇮🇹</span>Italiano</div>
+        <div class="lang-btn" data-lang="es" onclick="setLang('es',this)" role="button" tabindex="0"><span class="lang-flag">🇪🇸</span>Español</div>
+        <div class="lang-btn" data-lang="fr" onclick="setLang('fr',this)" role="button" tabindex="0"><span class="lang-flag">🇫🇷</span>Français</div>
+        <div class="lang-btn" data-lang="de" onclick="setLang('de',this)" role="button" tabindex="0"><span class="lang-flag">🇩🇪</span>Deutsch</div>
+        <div class="lang-btn" data-lang="pt" onclick="setLang('pt',this)" role="button" tabindex="0"><span class="lang-flag">🇧🇷</span>Português</div>
+      </div>
+      <div class="ob-foot"><button class="btn-primary" onclick="setupGo('D')" id="setup-next1">Next</button></div>
+    </section>
+
+    <section class="ob-step" id="setup-sD" style="display:none">
+      <h1 class="ob-title" id="setup-tH">Before you start</h1>
+      <p class="ob-sub" id="setup-subD">How it works and what to know about the app</p>
+      <div class="ob-how">
+        <div class="ob-how-i"><span class="ob-ico"><i class="fas fa-arrow-right-arrow-left"></i></span><div><div class="ob-how-t" id="ob-how1t"></div><div class="ob-how-s" id="ob-how1s"></div></div></div>
+        <div class="ob-how-i"><span class="ob-ico"><i class="fas fa-bullseye"></i></span><div><div class="ob-how-t" id="ob-how2t"></div><div class="ob-how-s" id="ob-how2s"></div></div></div>
+        <div class="ob-how-i"><span class="ob-ico"><i class="fas fa-lock"></i></span><div><div class="ob-how-t" id="ob-how3t"></div><div class="ob-how-s" id="ob-how3s"></div></div></div>
+      </div>
+      <div class="ob-disc-wrap">
+        <div class="field-label" id="setup-tD" style="margin-bottom:8px">Disclaimer – MoneyFlow</div>
+        <div class="disc" id="setup-disc"></div>
+      </div>
+      <div class="ob-foot"><button class="btn-primary" onclick="setupGo(2)" id="setup-nextD">Accept and continue</button></div>
+    </section>
+
+    <section class="ob-step" id="setup-s2" style="display:none">
+      <h1 class="ob-title" id="setup-t2">Make it yours</h1>
+      <p class="ob-sub" id="setup-sub2">Choose how the app looks</p>
+      <div class="theme-grid" role="group" aria-labelledby="setup-t2">
+        <div class="theme-btn" data-theme="light" role="button" tabindex="0" aria-pressed="false" onclick="setTheme('light')"><span class="lang-flag"><i class="fas fa-sun"></i></span><span id="setup-th-light">Light</span></div>
+        <div class="theme-btn" data-theme="dark" role="button" tabindex="0" aria-pressed="false" onclick="setTheme('dark')"><span class="lang-flag"><i class="fas fa-moon"></i></span><span id="setup-th-dark">Dark</span></div>
+        <div class="theme-btn" data-theme="auto" role="button" tabindex="0" aria-pressed="false" onclick="setTheme('auto')"><span class="lang-flag"><i class="fas fa-circle-half-stroke"></i></span><span id="setup-th-auto">Auto</span></div>
+      </div>
+      <div class="ob-foot"><button class="btn-primary" onclick="setupGo(3)" id="setup-next2">Next</button></div>
+    </section>
+
+    <section class="ob-step" id="setup-s3" style="display:none">
+      <h1 class="ob-title" id="setup-t3">Monthly budget</h1>
+      <p class="ob-sub" id="setup-sub3">How much do you plan to spend each month?</p>
+      <div class="ob-amount-wrap">
+        <span class="ob-cur">€</span>
+        <input id="setupBudget" type="number" class="ob-amount" placeholder="0" inputmode="decimal" step="0.01" min="0" oninput="setupChips()" onkeydown="if(event.key==='Enter')finishSetup()" aria-labelledby="setup-t3">
+      </div>
+      <div class="ob-chips" id="obChips">
+        <button type="button" class="ob-chip" onclick="setupPick(500)">€ 500</button>
+        <button type="button" class="ob-chip" onclick="setupPick(1000)">€ 1000</button>
+        <button type="button" class="ob-chip" onclick="setupPick(1500)">€ 1500</button>
+        <button type="button" class="ob-chip" onclick="setupPick(2000)">€ 2000</button>
+      </div>
+      <div class="ob-hint"><i class="fas fa-circle-info"></i><span id="setup-bhint">You can change it anytime in Settings</span></div>
+      <div class="ob-foot">
+        <button class="btn-primary" onclick="finishSetup()" id="setup-start">START</button>
+        <button class="ob-skip" onclick="finishSetup(true)" id="setup-skip">Skip for now</button>
+      </div>
+    </section>
+
+  </main>
+</div>
+
 <!-- ═════════ HOME ═════════ -->
 <div id="home" class="page active">
   <header class="top">
@@ -291,6 +368,13 @@ for(var k in x.v)document.documentElement.style.setProperty(k,x.v[k]);if(m)m.set
     </div>
 
     <div class="card">
+      <div class="settings-row" style="margin-bottom:0">
+        <div><div class="settings-label" id="lbl-disc-title">Disclaimer</div><div class="settings-sub" id="lbl-disc-sub">Policy and how MoneyFlow works</div></div>
+        <button class="btn-soft" style="width:auto;padding:12px 20px;background:var(--p);color:#fff" onclick="openDisclaimer()" id="btn-disc-read">Read</button>
+      </div>
+    </div>
+
+    <div class="card">
       <div class="settings-sub" id="lbl-delete-sub">Delete all expenses and budgets from every month</div>
       <button class="btn-primary danger" onclick="resetAll()" id="btn-delete-all" style="margin-top:12px"><i class="fas fa-trash-can"></i> Delete all data</button>
     </div>
@@ -320,6 +404,15 @@ for(var k in x.v)document.documentElement.style.setProperty(k,x.v[k]);if(m)m.set
     <button class="btn-danger" onclick="deleteExpense()"><i class="fas fa-trash-can"></i> <span id="lbl-delete">Delete</span></button>
     <button class="btn-save" onclick="saveEdit()"><span id="lbl-save">Save</span></button>
   </div>
+</div>
+
+<!-- ═════════ DISCLAIMER SHEET ═════════ -->
+<div class="sheet-overlay" id="discOverlay" onclick="closeDisclaimer()" role="button" tabindex="0"></div>
+<div class="sheet" id="discSheet">
+  <div class="sheet-handle"></div>
+  <div class="sheet-title" id="discSheetTitle">Disclaimer – MoneyFlow</div>
+  <div class="disc" id="discSheetBody"></div>
+  <button class="btn-primary" onclick="closeDisclaimer()" id="discSheetClose">Close</button>
 </div>
 
 <div class="confirm-overlay" id="confirmOverlay"><div class="confirm-bubble" id="confirmBubble">✓</div></div>

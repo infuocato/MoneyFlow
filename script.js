@@ -364,12 +364,111 @@ Object.entries(NEWT).forEach(([l,o])=>{
 });
 
 
+/* Prima configurazione: solo i testi dei bottoni, i titoli riusano language/appearance/monthlyBudget */
+Object.entries({
+  en:{setupNext:'Next',setupStart:'START'},
+  it:{setupNext:'Avanti',setupStart:'INIZIA'},
+  es:{setupNext:'Siguiente',setupStart:'EMPEZAR'},
+  fr:{setupNext:'Suivant',setupStart:'COMMENCER'},
+  de:{setupNext:'Weiter',setupStart:'LOS GEHT\'S'},
+  pt:{setupNext:'Avançar',setupStart:'COMEÇAR'},
+}).forEach(([l,o])=>Object.assign(TRANSLATIONS[l],o));
+
 /* ══════════════════════════════════════
    STORAGE HELPERS
 ══════════════════════════════════════ */
-function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
-function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
-function readJSON(k,fb){try{const v=JSON.parse(localStorage.getItem(k));return v==null?fb:v}catch(e){return fb}}
+/* Database: IndexedDB (db "moneyflow", store "kv", chiave → stringa).
+   Tutti i dati stanno in una cache in memoria caricata all'avvio, così il resto dell'app
+   resta sincrono; ogni scrittura viene poi salvata in IndexedDB in background.
+   Le preferenze che servono prima del primo paint (lingua, tema, colore) sono duplicate
+   anche in localStorage. Se IndexedDB non è disponibile si ripiega su localStorage. */
+const DB=(function(){
+  const NAME='moneyflow',STORE='kv',MIRROR=['lang','theme','accent','accentVars'];
+  const mem=new Map();
+  let db=null,ready=false,pending=0,failed=false,waiters=[];
+  const ls={
+    get(k){try{return localStorage.getItem(k)}catch(e){return null}},
+    set(k,v){try{localStorage.setItem(k,v)}catch(e){}},
+    del(k){try{localStorage.removeItem(k)}catch(e){}},
+    keys(){const r=[];try{for(let i=0;i<localStorage.length;i++)r.push(localStorage.key(i))}catch(e){}return r}
+  };
+  function settle(){pending=Math.max(0,pending-1);if(!pending){const w=waiters;waiters=[];w.forEach(f=>f())}}
+  function write(fn){
+    if(!db)return;
+    pending++;let once=false;
+    const fin=bad=>{if(once)return;once=true;if(bad)failed=true;settle()};
+    try{
+      const tx=db.transaction(STORE,'readwrite');
+      tx.oncomplete=()=>fin(false);tx.onerror=tx.onabort=()=>fin(true);
+      fn(tx.objectStore(STORE));
+    }catch(e){fin(true)}
+  }
+  function open(){return new Promise(res=>{
+    if(!window.indexedDB)return res(null);
+    let rq;try{rq=indexedDB.open(NAME,1)}catch(e){return res(null)}
+    rq.onupgradeneeded=()=>{if(!rq.result.objectStoreNames.contains(STORE))rq.result.createObjectStore(STORE)};
+    rq.onsuccess=()=>res(rq.result);
+    rq.onerror=rq.onblocked=()=>res(null);
+  })}
+  function readAll(){return new Promise(res=>{
+    const out=new Map();
+    try{
+      const tx=db.transaction(STORE,'readonly'),rq=tx.objectStore(STORE).openCursor();
+      rq.onsuccess=()=>{const c=rq.result;if(c){out.set(c.key,c.value);c.continue()}};
+      tx.oncomplete=()=>res(out);tx.onerror=tx.onabort=()=>res(null);
+    }catch(e){res(null)}
+  })}
+  function flush(){return new Promise(r=>{pending?waiters.push(r):r()})}
+  async function init(){
+    db=await open();
+    if(db){
+      const data=await readAll();
+      if(!data){db=null}
+      else{
+        mem.clear();data.forEach((v,k)=>mem.set(k,v));
+        if(!mem.has('__migrated')){
+          // primo avvio con IndexedDB: importa i dati salvati in precedenza in localStorage
+          ls.keys().forEach(k=>{
+            const v=k&&ls.get(k);
+            if(v!=null&&!mem.has(k)){mem.set(k,v);write(s=>s.put(v,k));}
+          });
+          mem.set('__migrated','1');write(s=>s.put('1','__migrated'));
+          await flush();
+          // se la copia è riuscita, toglie da localStorage tutto tranne le preferenze duplicate
+          if(!failed)ls.keys().forEach(k=>{if(k&&!MIRROR.includes(k))ls.del(k)});
+        }
+      }
+    }
+    if(!db){mem.clear();ls.keys().forEach(k=>{if(k)mem.set(k,ls.get(k))});}
+    MIRROR.forEach(k=>{if(mem.has(k))ls.set(k,mem.get(k))});
+    ready=true;
+    try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
+  }
+  // rilegge da IndexedDB (utile se un'altra scheda ha modificato i dati)
+  async function refresh(){
+    if(!db||pending)return;
+    const data=await readAll();
+    if(data&&!pending){mem.clear();data.forEach((v,k)=>mem.set(k,v));}
+  }
+  return{
+    init,refresh,flush,
+    get(k){if(mem.has(k))return mem.get(k);if(!ready&&MIRROR.includes(k))return ls.get(k);return null},
+    set(k,v){
+      v=String(v);mem.set(k,v);
+      if(db)write(s=>s.put(v,k));else ls.set(k,v);
+      if(MIRROR.includes(k))ls.set(k,v);
+    },
+    remove(k){
+      mem.delete(k);
+      if(db)write(s=>s.delete(k));else ls.del(k);
+      if(MIRROR.includes(k))ls.del(k);
+    },
+    keys(){return Array.from(mem.keys()).filter(k=>k!=='__migrated')}
+  };
+})();
+function lsGet(k){return DB.get(k)}
+function lsSet(k,v){DB.set(k,v)}
+function readJSON(k,fb){try{const v=JSON.parse(DB.get(k));return v==null?fb:v}catch(e){return fb}}
 const $=id=>document.getElementById(id);
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 
@@ -397,21 +496,20 @@ function migrateMonthKeys(){
   // così l'ordinamento alfabetico dei mesi torna cronologicamente corretto.
   const oldKeyRe=/^(e_|b_|rec_applied_)(\d{4})-(\d{1,2})$/;
   const toMove=[];
-  for(let i=0;i<localStorage.length;i++){
-    const k=localStorage.key(i);
+  for(const k of DB.keys()){
     const m=k&&k.match(oldKeyRe);
     if(m&&m[3].length===1) toMove.push({oldKey:k,prefix:m[1],year:m[2],month:m[3]});
   }
   toMove.forEach(({oldKey,prefix,year,month})=>{
     const newKey=prefix+year+'-'+month.padStart(2,'0');
-    if(localStorage.getItem(newKey)===null){
-      localStorage.setItem(newKey,localStorage.getItem(oldKey));
+    if(DB.get(newKey)===null){
+      DB.set(newKey,DB.get(oldKey));
     }else if(prefix==='e_'){
       // unisce le spese se esiste già una chiave nel nuovo formato
       const merged=readJSON(newKey,[]).concat(readJSON(oldKey,[]));
-      localStorage.setItem(newKey,JSON.stringify(merged));
+      DB.set(newKey,JSON.stringify(merged));
     }
-    localStorage.removeItem(oldKey);
+    DB.remove(oldKey);
   });
 }
 let typeFilter='all';   // pagina Movimenti: 'all' | 'in' | 'out'
@@ -583,6 +681,12 @@ function applyLang(){
     s('tut-'+k+'-title',T['tut'+K+'Title']); s('tut-'+k+'-desc',T['tut'+K+'Desc']);
   });
   s('tut-safari-tip',T.tutSafariTip); s('tut-chrome-tip',T.tutChromeTip);
+  // setup
+  s('setup-t1',T.language); s('setup-t2',T.appearance); s('setup-t3',T.monthlyBudget);
+  s('setup-th-light',T.themeLight); s('setup-th-dark',T.themeDark); s('setup-th-auto',T.themeAuto);
+  s('setup-next1',T.setupNext); s('setup-next2',T.setupNext); s('setup-start',T.setupStart);
+  if(typeof renderDisclaimer==='function')renderDisclaimer();
+  if(typeof applySetupUI==='function')applySetupUI();
 }
 
 /* ══════════════════════════════════════
@@ -595,9 +699,7 @@ function getThreshold(){return +lsGet('warnThreshold')||70}
 function fmtMoney(n){return '€\u00a0'+(+n||0).toFixed(2).replace('.',',')}
 function fmtShort(n){return n>=1000?(n/1000).toFixed(1).replace('.',',')+'k':String(Math.round(n))}
 function allKeys(){
-  const keys=[];
-  for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('e_'))keys.push(k.slice(2));}
-  return keys.sort();
+  return DB.keys().filter(k=>k.startsWith('e_')).map(k=>k.slice(2)).sort();
 }
 // Id univoco (timestamp): evita collisioni quando si aggiungono più spese nello stesso millisecondo
 function uniqueDate(list){let d=Date.now();const used=new Set(list.map(x=>x.date));while(used.has(d))d++;return d}
@@ -926,11 +1028,9 @@ function saveBudget(){
 function resetAll(){
   if(!confirm(T.confirmDeleteAll))return;
   // cancella i dati, ma conserva le preferenze (lingua e tema)
-  const keep=new Set(['lang','theme','accent','accentVars']);
-  const del=[];
-  for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&!keep.has(k))del.push(k);}
-  del.forEach(k=>localStorage.removeItem(k));
-  location.reload();
+  const keep=new Set(['lang','theme','accent','accentVars']);   // setupDone non si conserva: dopo il reset riparte il benvenuto
+  DB.keys().filter(k=>!keep.has(k)).forEach(k=>DB.remove(k));
+  DB.flush().then(()=>location.reload());   // ricarica solo a cancellazione completata
 }
 
 /* ══════════════════════════════════════
@@ -1060,18 +1160,446 @@ document.addEventListener('keydown',ev=>{
   }
 });
 // app lasciata aperta (PWA): al ritorno aggiorna dati e applica le ricorrenti di un eventuale nuovo mese
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)load();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)DB.refresh().then(load);});
+
+/* Disclaimer iniziale (setup) */
+const DISCLAIMER = {
+ "it": {
+  "btn": "Accetto e continuo",
+  "title": "Disclaimer – MoneyFlow",
+  "intro": "MoneyFlow è uno strumento progettato esclusivamente per la gestione e il monitoraggio personale delle finanze.",
+  "s": [
+   [
+    "Nessuna consulenza finanziaria",
+    "MoneyFlow non fornisce:",
+    [
+     "Consulenza finanziaria.",
+     "Consulenza sugli investimenti.",
+     "Raccomandazioni di acquisto o vendita di strumenti finanziari.",
+     "Servizi bancari o di pagamento.",
+     "Consulenza fiscale o legale."
+    ],
+    "Le informazioni e le statistiche visualizzate hanno esclusivamente finalità informative e organizzative."
+   ],
+   [
+    "Accuratezza dei dati",
+    "L'utente è responsabile della correttezza delle informazioni inserite.",
+    [],
+    "Il gestore non garantisce l'assenza di errori nei calcoli, nelle statistiche o nelle visualizzazioni."
+   ],
+   [
+    "Perdita dei dati",
+    "I dati vengono conservati localmente sul dispositivo.",
+    [],
+    "La cancellazione della memoria del browser, la disinstallazione del browser, il ripristino del dispositivo o altri eventi tecnici potrebbero comportare la perdita dei dati. Si consiglia di effettuare periodicamente copie di backup, se la funzionalità è disponibile."
+   ],
+   [
+    "Limitazione di responsabilità",
+    "Il gestore non è responsabile per eventuali perdite di dati o danni derivanti da un utilizzo improprio del servizio, da malfunzionamenti del dispositivo o da eventi esterni non direttamente controllabili.",
+    [],
+    "L'applicazione viene fornita senza garanzie di disponibilità o accuratezza assoluta, nei limiti consentiti dalla legge applicabile."
+   ]
+  ]
+ },
+ "en": {
+  "btn": "Accept and continue",
+  "title": "Disclaimer – MoneyFlow",
+  "intro": "MoneyFlow is a tool designed exclusively for personal finance management and tracking.",
+  "s": [
+   [
+    "No financial advice",
+    "MoneyFlow does not provide:",
+    [
+     "Financial advice.",
+     "Investment advice.",
+     "Recommendations to buy or sell financial instruments.",
+     "Banking or payment services.",
+     "Tax or legal advice."
+    ],
+    "The information and statistics shown are for informational and organizational purposes only."
+   ],
+   [
+    "Data accuracy",
+    "The user is responsible for the accuracy of the information entered.",
+    [],
+    "The operator does not guarantee the absence of errors in calculations, statistics or displayed data."
+   ],
+   [
+    "Data loss",
+    "Data is stored locally on your device.",
+    [],
+    "Clearing the browser storage, uninstalling the browser, resetting the device or other technical events may result in data loss. We recommend making regular backups, where the feature is available."
+   ],
+   [
+    "Limitation of liability",
+    "The operator is not liable for any data loss or damage resulting from improper use of the service, device malfunctions or external events beyond its direct control.",
+    [],
+    "The app is provided without any guarantee of availability or absolute accuracy, to the extent permitted by applicable law."
+   ]
+  ]
+ },
+ "es": {
+  "btn": "Acepto y continuar",
+  "title": "Aviso legal – MoneyFlow",
+  "intro": "MoneyFlow es una herramienta diseñada exclusivamente para la gestión y el seguimiento personal de las finanzas.",
+  "s": [
+   [
+    "Sin asesoramiento financiero",
+    "MoneyFlow no ofrece:",
+    [
+     "Asesoramiento financiero.",
+     "Asesoramiento de inversión.",
+     "Recomendaciones de compra o venta de instrumentos financieros.",
+     "Servicios bancarios o de pago.",
+     "Asesoramiento fiscal o legal."
+    ],
+    "La información y las estadísticas mostradas tienen únicamente fines informativos y organizativos."
+   ],
+   [
+    "Exactitud de los datos",
+    "El usuario es responsable de la exactitud de la información introducida.",
+    [],
+    "El gestor no garantiza la ausencia de errores en los cálculos, las estadísticas o las visualizaciones."
+   ],
+   [
+    "Pérdida de datos",
+    "Los datos se guardan localmente en el dispositivo.",
+    [],
+    "Borrar la memoria del navegador, desinstalarlo, restablecer el dispositivo u otros eventos técnicos pueden provocar la pérdida de los datos. Se recomienda hacer copias de seguridad periódicas, si la función está disponible."
+   ],
+   [
+    "Limitación de responsabilidad",
+    "El gestor no es responsable de pérdidas de datos o daños derivados de un uso indebido del servicio, de fallos del dispositivo o de eventos externos fuera de su control directo.",
+    [],
+    "La aplicación se ofrece sin garantías de disponibilidad ni de exactitud absoluta, dentro de los límites permitidos por la ley aplicable."
+   ]
+  ]
+ },
+ "fr": {
+  "btn": "J'accepte et je continue",
+  "title": "Avertissement – MoneyFlow",
+  "intro": "MoneyFlow est un outil conçu exclusivement pour la gestion et le suivi personnel des finances.",
+  "s": [
+   [
+    "Aucun conseil financier",
+    "MoneyFlow ne fournit pas :",
+    [
+     "De conseil financier.",
+     "De conseil en investissement.",
+     "De recommandations d'achat ou de vente d'instruments financiers.",
+     "De services bancaires ou de paiement.",
+     "De conseil fiscal ou juridique."
+    ],
+    "Les informations et statistiques affichées ont uniquement une finalité informative et organisationnelle."
+   ],
+   [
+    "Exactitude des données",
+    "L'utilisateur est responsable de l'exactitude des informations saisies.",
+    [],
+    "Le gestionnaire ne garantit pas l'absence d'erreurs dans les calculs, les statistiques ou les affichages."
+   ],
+   [
+    "Perte de données",
+    "Les données sont conservées localement sur l'appareil.",
+    [],
+    "L'effacement de la mémoire du navigateur, sa désinstallation, la réinitialisation de l'appareil ou d'autres événements techniques peuvent entraîner la perte des données. Il est conseillé d'effectuer des sauvegardes régulières, si la fonction est disponible."
+   ],
+   [
+    "Limitation de responsabilité",
+    "Le gestionnaire n'est pas responsable des pertes de données ou dommages résultant d'une mauvaise utilisation du service, de dysfonctionnements de l'appareil ou d'événements extérieurs hors de son contrôle direct.",
+    [],
+    "L'application est fournie sans garantie de disponibilité ni d'exactitude absolue, dans les limites autorisées par la loi applicable."
+   ]
+  ]
+ },
+ "de": {
+  "btn": "Akzeptieren und weiter",
+  "title": "Haftungsausschluss – MoneyFlow",
+  "intro": "MoneyFlow ist ein Werkzeug, das ausschließlich für die persönliche Verwaltung und Überwachung der Finanzen entwickelt wurde.",
+  "s": [
+   [
+    "Keine Finanzberatung",
+    "MoneyFlow bietet keine:",
+    [
+     "Finanzberatung.",
+     "Anlageberatung.",
+     "Kauf- oder Verkaufsempfehlungen für Finanzinstrumente.",
+     "Bank- oder Zahlungsdienste.",
+     "Steuer- oder Rechtsberatung."
+    ],
+    "Die angezeigten Informationen und Statistiken dienen ausschließlich Informations- und Organisationszwecken."
+   ],
+   [
+    "Richtigkeit der Daten",
+    "Der Nutzer ist für die Richtigkeit der eingegebenen Informationen verantwortlich.",
+    [],
+    "Der Betreiber übernimmt keine Gewähr für die Fehlerfreiheit von Berechnungen, Statistiken oder Darstellungen."
+   ],
+   [
+    "Datenverlust",
+    "Die Daten werden lokal auf dem Gerät gespeichert.",
+    [],
+    "Das Löschen des Browser-Speichers, die Deinstallation des Browsers, das Zurücksetzen des Geräts oder andere technische Ereignisse können zu Datenverlust führen. Es wird empfohlen, regelmäßig Backups zu erstellen, sofern die Funktion verfügbar ist."
+   ],
+   [
+    "Haftungsbeschränkung",
+    "Der Betreiber haftet nicht für Datenverlust oder Schäden infolge unsachgemäßer Nutzung des Dienstes, Gerätefehlfunktionen oder externer Ereignisse außerhalb seiner direkten Kontrolle.",
+    [],
+    "Die App wird ohne Gewähr für Verfügbarkeit oder absolute Genauigkeit bereitgestellt, soweit nach geltendem Recht zulässig."
+   ]
+  ]
+ },
+ "pt": {
+  "btn": "Aceito e continuo",
+  "title": "Aviso legal – MoneyFlow",
+  "intro": "O MoneyFlow é uma ferramenta projetada exclusivamente para a gestão e o acompanhamento pessoal das finanças.",
+  "s": [
+   [
+    "Sem consultoria financeira",
+    "O MoneyFlow não fornece:",
+    [
+     "Consultoria financeira.",
+     "Consultoria de investimentos.",
+     "Recomendações de compra ou venda de instrumentos financeiros.",
+     "Serviços bancários ou de pagamento.",
+     "Consultoria fiscal ou jurídica."
+    ],
+    "As informações e estatísticas exibidas têm apenas finalidade informativa e organizacional."
+   ],
+   [
+    "Precisão dos dados",
+    "O usuário é responsável pela correção das informações inseridas.",
+    [],
+    "O gestor não garante a ausência de erros nos cálculos, nas estatísticas ou nas visualizações."
+   ],
+   [
+    "Perda de dados",
+    "Os dados são armazenados localmente no dispositivo.",
+    [],
+    "Limpar a memória do navegador, desinstalá-lo, restaurar o dispositivo ou outros eventos técnicos podem causar perda de dados. Recomenda-se fazer backups periodicamente, se a função estiver disponível."
+   ],
+   [
+    "Limitação de responsabilidade",
+    "O gestor não se responsabiliza por perdas de dados ou danos decorrentes de uso indevido do serviço, de falhas do dispositivo ou de eventos externos fora de seu controle direto.",
+    [],
+    "O aplicativo é fornecido sem garantias de disponibilidade ou precisão absoluta, nos limites permitidos pela lei aplicável."
+   ]
+  ]
+ }
+};
+const DISC_UI = {
+  it:{t:'Disclaimer',s:"Policy e avvertenze sull'uso dell'app",r:'Leggi',c:'Chiudi'},
+  en:{t:'Disclaimer',s:'Policy and notes on using the app',r:'Read',c:'Close'},
+  es:{t:'Aviso legal',s:'Política y advertencias sobre el uso de la app',r:'Leer',c:'Cerrar'},
+  fr:{t:'Avertissement',s:"Politique et mises en garde sur l'utilisation de l'app",r:'Lire',c:'Fermer'},
+  de:{t:'Haftungsausschluss',s:'Richtlinien und Hinweise zur Nutzung der App',r:'Lesen',c:'Schließen'},
+  pt:{t:'Aviso legal',s:'Política e avisos sobre o uso do app',r:'Ler',c:'Fechar'}
+};
+function openDisclaimer(){renderDisclaimer();const b=$('discSheetBody');if(b)b.scrollTop=0;$('discOverlay').classList.add('open');$('discSheet').classList.add('open');haptic(8);}
+function closeDisclaimer(){$('discOverlay').classList.remove('open');$('discSheet').classList.remove('open');}
+function renderDisclaimer(){
+  const d=DISCLAIMER[currentLang]||DISCLAIMER.en;
+  const esc=x=>String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  let html='<p>'+esc(d.intro)+'</p>';
+  d.s.forEach(([title,lead,items,tail])=>{
+    html+='<h4>'+esc(title)+'</h4><p>'+esc(lead)+'</p>';
+    if(items.length)html+='<ul>'+items.map(i=>'<li>'+esc(i)+'</li>').join('')+'</ul>';
+    if(tail)html+='<p>'+esc(tail)+'</p>';
+  });
+  const box=$('setup-disc'); if(box)box.innerHTML=html;
+  const sb=$('discSheetBody'); if(sb)sb.innerHTML=html;
+  const st=$('discSheetTitle'); if(st)st.textContent=d.title;
+  const L=DISC_UI[currentLang]||DISC_UI.en;
+  const set=(id,x)=>{const e=$(id);if(e)e.textContent=x};
+  set('lbl-disc-title',L.t); set('lbl-disc-sub',L.s); set('btn-disc-read',L.r); set('discSheetClose',L.c);
+  const t=$('setup-tD'); if(t)t.textContent=d.title;
+  const b=$('setup-nextD'); if(b)b.textContent=d.btn;
+}
+/* Schermata di benvenuto (setup) */
+const SETUP_UI = {
+ "it": {
+  "tag": "Le tue finanze, sotto controllo",
+  "t1": "Benvenuto",
+  "s1": "Scegli la lingua per iniziare",
+  "tD": "Prima di iniziare",
+  "sD": "Come funziona e cosa sapere sull'app",
+  "h1t": "Registra entrate e uscite",
+  "h1s": "Aggiungi ogni movimento in pochi tocchi",
+  "h2t": "Resta nel budget",
+  "h2s": "Vedi quanto ti resta ogni mese e ricevi avvisi",
+  "h3t": "Privacy prima di tutto",
+  "h3s": "I tuoi dati restano sul tuo dispositivo",
+  "tA": "Personalizza",
+  "sA": "Scegli l'aspetto dell'app",
+  "tB": "Budget mensile",
+  "sB": "Quanto prevedi di spendere ogni mese?",
+  "hint": "Potrai cambiarlo quando vuoi da Impostazioni",
+  "skip": "Salta per ora",
+  "back": "Indietro"
+ },
+ "en": {
+  "tag": "Your money, under control",
+  "t1": "Welcome",
+  "s1": "Choose your language to get started",
+  "tD": "Before you start",
+  "sD": "How it works and what to know about the app",
+  "h1t": "Track income and expenses",
+  "h1s": "Add every transaction in a few taps",
+  "h2t": "Stay within budget",
+  "h2s": "See what is left each month and get alerts",
+  "h3t": "Private by design",
+  "h3s": "Your data stays on your device",
+  "tA": "Make it yours",
+  "sA": "Choose how the app looks",
+  "tB": "Monthly budget",
+  "sB": "How much do you plan to spend each month?",
+  "hint": "You can change it anytime in Settings",
+  "skip": "Skip for now",
+  "back": "Back"
+ },
+ "es": {
+  "tag": "Tu dinero, bajo control",
+  "t1": "Bienvenido",
+  "s1": "Elige tu idioma para empezar",
+  "tD": "Antes de empezar",
+  "sD": "Cómo funciona y qué debes saber de la app",
+  "h1t": "Registra ingresos y gastos",
+  "h1s": "Añade cada movimiento en pocos toques",
+  "h2t": "Mantente dentro del presupuesto",
+  "h2s": "Mira cuánto te queda cada mes y recibe avisos",
+  "h3t": "Privacidad ante todo",
+  "h3s": "Tus datos se quedan en tu dispositivo",
+  "tA": "Personalízala",
+  "sA": "Elige el aspecto de la app",
+  "tB": "Presupuesto mensual",
+  "sB": "¿Cuánto planeas gastar cada mes?",
+  "hint": "Podrás cambiarlo cuando quieras en Ajustes",
+  "skip": "Omitir por ahora",
+  "back": "Atrás"
+ },
+ "fr": {
+  "tag": "Votre argent, sous contrôle",
+  "t1": "Bienvenue",
+  "s1": "Choisissez votre langue pour commencer",
+  "tD": "Avant de commencer",
+  "sD": "Comment ça marche et ce qu'il faut savoir sur l'app",
+  "h1t": "Suivez revenus et dépenses",
+  "h1s": "Ajoutez chaque opération en quelques gestes",
+  "h2t": "Respectez votre budget",
+  "h2s": "Voyez ce qu'il vous reste chaque mois et recevez des alertes",
+  "h3t": "La confidentialité avant tout",
+  "h3s": "Vos données restent sur votre appareil",
+  "tA": "Personnalisez",
+  "sA": "Choisissez l'apparence de l'app",
+  "tB": "Budget mensuel",
+  "sB": "Combien prévoyez-vous de dépenser chaque mois ?",
+  "hint": "Modifiable à tout moment dans Paramètres",
+  "skip": "Passer pour l'instant",
+  "back": "Retour"
+ },
+ "de": {
+  "tag": "Dein Geld im Griff",
+  "t1": "Willkommen",
+  "s1": "Wähle deine Sprache, um zu starten",
+  "tD": "Bevor es losgeht",
+  "sD": "So funktioniert es und was du wissen solltest",
+  "h1t": "Einnahmen und Ausgaben erfassen",
+  "h1s": "Jede Buchung mit wenigen Taps hinzufügen",
+  "h2t": "Im Budget bleiben",
+  "h2s": "Sieh jeden Monat, was übrig ist, und erhalte Hinweise",
+  "h3t": "Datenschutz zuerst",
+  "h3s": "Deine Daten bleiben auf deinem Gerät",
+  "tA": "Passe es an",
+  "sA": "Wähle das Aussehen der App",
+  "tB": "Monatsbudget",
+  "sB": "Wie viel möchtest du pro Monat ausgeben?",
+  "hint": "Jederzeit in den Einstellungen änderbar",
+  "skip": "Vorerst überspringen",
+  "back": "Zurück"
+ },
+ "pt": {
+  "tag": "Seu dinheiro, sob controle",
+  "t1": "Bem-vindo",
+  "s1": "Escolha o idioma para começar",
+  "tD": "Antes de começar",
+  "sD": "Como funciona e o que saber sobre o app",
+  "h1t": "Registre receitas e despesas",
+  "h1s": "Adicione cada movimento em poucos toques",
+  "h2t": "Fique dentro do orçamento",
+  "h2s": "Veja quanto sobra a cada mês e receba avisos",
+  "h3t": "Privacidade em primeiro lugar",
+  "h3s": "Seus dados ficam no seu dispositivo",
+  "tA": "Personalize",
+  "sA": "Escolha a aparência do app",
+  "tB": "Orçamento mensal",
+  "sB": "Quanto você pretende gastar por mês?",
+  "hint": "Você pode mudar quando quiser em Configurações",
+  "skip": "Pular por enquanto",
+  "back": "Voltar"
+ }
+};
+function applySetupUI(){
+  const u=SETUP_UI[currentLang]||SETUP_UI.en;
+  const s=(id,x)=>{const e=$(id);if(e)e.textContent=x};
+  s('ob-tag',u.tag);s('setup-t1',u.t1);s('setup-sub1',u.s1);
+  s('setup-tH',u.tD);s('setup-subD',u.sD);
+  s('setup-t2',u.tA);s('setup-sub2',u.sA);s('setup-t3',u.tB);s('setup-sub3',u.sB);
+  [1,2,3].forEach(n=>{s('ob-how'+n+'t',u['h'+n+'t']);s('ob-how'+n+'s',u['h'+n+'s']);});
+  s('setup-bhint',u.hint);s('setup-skip',u.skip);
+  const b=$('setup-back');if(b)b.setAttribute('aria-label',u.back);
+}
+const SETUP_ORDER=[1,'D',2,3];
+let setupCur=1;
+function setupGo(n){
+  setupCur=n;
+  const idx=SETUP_ORDER.indexOf(n);
+  SETUP_ORDER.forEach(i=>{$('setup-s'+i).style.display=i===n?'':'none';});
+  const cur=$('setup-s'+n);cur.classList.remove('in');void cur.offsetWidth;cur.classList.add('in');
+  document.querySelectorAll('#obDots i').forEach((d,k)=>d.classList.toggle('on',k<=idx));
+  const bk=$('setup-back');if(bk)bk.style.visibility=idx>0?'visible':'hidden';
+  $('setupPage').classList.toggle('ob-compact',idx>0);
+  if(n==='D'){renderDisclaimer();const c=$('setup-disc');if(c)c.scrollTop=0;}
+  window.scrollTo(0,0);haptic(8);
+}
+function setupBack(){const i=SETUP_ORDER.indexOf(setupCur);if(i>0)setupGo(SETUP_ORDER[i-1]);}
+function setupChips(){
+  const v=parseFloat($('setupBudget').value);
+  document.querySelectorAll('#obChips .ob-chip').forEach(c=>c.classList.toggle('on',parseFloat(c.textContent.replace(/[^\d.]/g,''))===v));
+}
+function setupPick(n){$('setupBudget').value=n;setupChips();haptic(8);}
+function finishSetup(skip){
+  const v=skip===true?NaN:parseFloat($('setupBudget').value);
+  if(!isNaN(v)&&v>=0)lsSet('b_'+curKey(),v);   // vuoto = nessun budget, si imposta dopo da Impostazioni
+  lsSet('setupDone','1');
+  document.body.classList.remove('setup');
+  show('home','nav-home');load();
+}
 
 function initApp(){
+  // le preferenze lette prima del caricamento del database vengono riallineate
+  {const l=lsGet('lang');if(TRANSLATIONS[l]&&l!==currentLang){currentLang=l;T=TRANSLATIONS[l];}
+   const tp=lsGet('theme');if(['light','dark','auto'].includes(tp))themePref=tp;
+   const ac=lsGet('accent')||'';if(/^#[0-9a-f]{6}$/i.test(ac))accent=ac.toUpperCase();}
   applyTheme();
   renderAccentUI();
   migrateMonthKeys();
   applyLang();
   renderThemeButtons();
   load();
+  // chi ha già dati (installazione precedente) salta la configurazione
+  if(!lsGet('setupDone')&&!allKeys().length&&!getBudget()){
+    // prima apertura: propone la lingua del dispositivo, se supportata
+    if(!lsGet('lang')){
+      const nl=((navigator.language||'en')+'').slice(0,2).toLowerCase();
+      if(TRANSLATIONS[nl]&&nl!==currentLang)setLang(nl,null);
+    }
+    document.querySelectorAll('#setupPage .lang-btn').forEach(b=>b.classList.toggle('active',b.dataset.lang===currentLang));
+    document.body.classList.add('setup');show('setupPage',null);setupGo(1);
+  }
 }
+function boot(){DB.init().then(initApp,initApp);}   // l'app parte solo dopo aver caricato i dati
 if(document.readyState==='loading'){
-  document.addEventListener('DOMContentLoaded',initApp);
+  document.addEventListener('DOMContentLoaded',boot);
 }else{
-  initApp();
+  boot();
 }
