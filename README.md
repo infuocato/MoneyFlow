@@ -2,7 +2,7 @@
 
 > A beautiful, personal budget tracker — no accounts, no servers, no tracking. Just you and your money.
 
-🌐 **Live App → [https://infuocato.github.io/app/](https://infuocato.github.io/app/)** (ONLY SMARTPHONE)
+🌐 **Live App → [https://infuocato.github.io/MoneyFlow/](https://infuocato.github.io/MoneyFlow/)** (ONLY SMARTPHONE)
 
 ---
 
