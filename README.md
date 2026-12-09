@@ -97,21 +97,6 @@ The application currently supports the following languages:
 
 ---
 
-## Tech Stack
-
-| Layer | Technology |
-|---|---|
-| Structure | HTML5 |
-| Styling | CSS3 — Liquid Glass design, `backdrop-filter`, CSS custom properties |
-| Logic | Vanilla JavaScript (ES6+) |
-| Storage | `localStorage` |
-| Icons | [Font Awesome 6](https://fontawesome.com/) |
-| Hosting | GitHub Pages |
-
-No frameworks. No dependencies. No build step.
-
----
-
 ## License
 
 MIT — free to use, but not distribute without my permission.
