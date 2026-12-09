@@ -58,7 +58,7 @@ MoneyFlow is a lightweight progressive web app (PWA) built with pure HTML, CSS, 
 MoneyFlow works best when installed as an app on your device — no App Store required.
 
 ### On iPhone — Safari
-1. Open [https://infuocato.github.io/app/](https://infuocato.github.io/app/) in **Safari**
+1. Open [https://infuocato.github.io/app/](https://infuocato.github.io/MoneyFlow/) in **Safari**
 2. Tap the **Share** button (↑) at the bottom of the screen
 3. Scroll down and tap **"Add to Home Screen"**
 4. Tap **"Add"** — done!
@@ -66,7 +66,7 @@ MoneyFlow works best when installed as an app on your device — no App Store re
 > The app will open full screen, without Safari's browser bar, just like a native app.
 
 ### On Android — Chrome
-1. Open [https://infuocato.github.io/app/](https://infuocato.github.io/app/) in **Chrome**
+1. Open [https://infuocato.github.io/app/](https://infuocato.github.io/MoneyFlow/) in **Chrome**
 2. Tap the **three dots (⋮)** in the top-right corner
 3. Tap **"Add to Home Screen"** or **"Install App"**
 4. Confirm by tapping **"Add"**
