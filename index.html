@@ -20,7 +20,7 @@ try{var a=JSON.parse(localStorage.getItem('accentVars')||'null');if(a){var x=a[d
 for(var k in x.v)document.documentElement.style.setProperty(k,x.v[k]);if(m)m.setAttribute('content',x.tc);}}catch(e){}})();
 </script>
 <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2">
 <title>MoneyFlow</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -28,6 +28,8 @@ for(var k in x.v)document.documentElement.style.setProperty(k,x.v[k]);if(m)m.set
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 <link rel="stylesheet" href="style.css">
 <script src="script.js" defer></script>
+<script src="gestures.js" defer></script>
+<script src="features.js" defer></script>
 </head>
 <body>
 
@@ -168,25 +170,6 @@ for(var k in x.v)document.documentElement.style.setProperty(k,x.v[k]);if(m)m.set
       </div>
       <div class="card flush"><div id="last3"><div class="empty">No transactions yet</div></div></div>
     </div>
-
-    <div class="section">
-      <div class="section-head"><div class="section-title" id="lbl-shopping-list">Shopping list</div></div>
-      <div class="card">
-        <div class="shop-add-row">
-          <input id="shopDesc" type="text" class="input" placeholder="e.g. New shoes…" maxlength="40">
-          <input id="shopPrice" type="number" class="input" placeholder="€ 0.00" inputmode="decimal" step="0.01">
-        </div>
-        <div class="shop-cat-row" id="shopCatRow">
-          <div class="shop-cat-btn selected" data-cat="Groceries" onclick="selectShopCat(this)" role="button" tabindex="0">🛒</div>
-          <div class="shop-cat-btn" data-cat="Transport" onclick="selectShopCat(this)" role="button" tabindex="0">🚌</div>
-          <div class="shop-cat-btn" data-cat="Home" onclick="selectShopCat(this)" role="button" tabindex="0">🏠</div>
-          <div class="shop-cat-btn" data-cat="Fun" onclick="selectShopCat(this)" role="button" tabindex="0">🎮</div>
-          <div class="shop-cat-btn" data-cat="Other" onclick="selectShopCat(this)" role="button" tabindex="0">📦</div>
-        </div>
-        <button class="btn-soft" onclick="addShoppingItem()"><i class="fas fa-plus"></i><span id="lbl-add-item">Add item</span></button>
-        <div id="shoppingList" style="margin-top:8px"></div>
-      </div>
-    </div>
   </main>
 </div>
 
@@ -249,15 +232,7 @@ for(var k in x.v)document.documentElement.style.setProperty(k,x.v[k]);if(m)m.set
     </div>
 
     <div class="card">
-      <div class="section-title" id="breakTitle" style="margin-bottom:8px"></div>
-      <div class="donut">
-        <svg id="donutSvg" viewBox="0 0 200 200"></svg>
-        <div class="donut-center">
-          <div class="dc-label" id="donutLabel"></div>
-          <div class="dc-value" id="donutTotal">€ 0,00</div>
-        </div>
-      </div>
-      <div id="catList"></div>
+      <div id="calendar"></div>
     </div>
 
     <div class="section-head" style="margin-top:6px">
@@ -266,8 +241,10 @@ for(var k in x.v)document.documentElement.style.setProperty(k,x.v[k]);if(m)m.set
     </div>
     <div class="card flush"><div id="historyList"></div></div>
 
+    <div class="section-head" style="margin-top:6px">
+      <div class="section-title" id="lbl-monthly-trend">Monthly trend</div>
+    </div>
     <div class="card">
-      <div class="section-title" id="lbl-monthly-trend" style="margin-bottom:6px">Monthly trend</div>
       <div class="trend-legend">
         <span><i class="lg in"></i><span id="lg-in">Income</span></span>
         <span><i class="lg out"></i><span id="lg-out">Expenses</span></span>

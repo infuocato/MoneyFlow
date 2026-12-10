@@ -202,33 +202,11 @@ input{font-family:inherit;color:var(--ink)}
 }
 .input:focus{border-color:var(--p);background:var(--field-focus)}
 .input::placeholder{color:var(--placeholder)}
-.shop-add-row{display:flex;gap:10px;margin-bottom:12px}
-.shop-add-row .input:first-child{flex:1.6;min-width:0}
-.shop-add-row .input:last-child{flex:1;min-width:0}
-.shop-cat-row{display:flex;gap:8px;margin-bottom:12px}
-.shop-cat-btn{
-  flex:1;height:42px;border-radius:14px;display:grid;place-items:center;font-size:18px;background:var(--field);
-  border:1.5px solid transparent;transition:all .18s;cursor:pointer;
-}
-.shop-cat-btn.selected{background:var(--p-l);border-color:var(--p);transform:translateY(-1px)}
 .btn-soft{
   width:100%;padding:13px;border-radius:16px;font-size:14px;font-weight:600;color:var(--p-d);background:var(--p-l);
   display:flex;align-items:center;justify-content:center;gap:8px;transition:transform .15s;
 }
 .btn-soft:active{transform:scale(.97)}
-.shop-item{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}
-.shop-item:last-child{border-bottom:none}
-.shop-checkbox{
-  width:26px;height:26px;border-radius:50%;border:2px solid var(--check-border);display:grid;place-items:center;flex-shrink:0;
-  color:transparent;font-size:11px;cursor:pointer;transition:all .2s;
-}
-.shop-checkbox:active{background:var(--p);border-color:var(--p);color:#fff}
-.shop-info{flex:1;min-width:0}
-.shop-desc{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.shop-sub{font-size:12px;color:var(--muted);margin-top:2px}
-.shop-price{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
-.shop-delete-btn{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:var(--placeholder);font-size:12px;cursor:pointer}
-
 /* ── ADD PAGE ── */
 .amount-card{text-align:center;padding:26px 18px}
 .amount-card .field-label{margin-bottom:6px}
@@ -540,3 +518,32 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 .ob-chip{padding:10px 16px;border-radius:999px;font-size:13.5px;font-weight:700;color:var(--chip-ink);background:var(--card);box-shadow:var(--shadow-sm);border:1.5px solid transparent;transition:all .18s}
 .ob-chip.on{background:var(--p-l);border-color:var(--p);color:var(--p-d)}
 .ob-hint{display:flex;align-items:center;justify-content:center;gap:8px;font-size:12.5px;color:var(--muted);text-align:center}
+/* ── Gesti ── */
+.tx-row{position:relative;overflow:hidden;touch-action:pan-y}
+.tx-row>*{transition:transform .2s}
+.swipe-act{position:absolute;top:0;bottom:0;right:0;display:grid;place-items:center;overflow:hidden;background:#FF3B30;color:#fff;font-size:17px;border-radius:14px}
+.tx-row>.swipe-act{transition:none}
+.sheet-handle,.sheet-title{touch-action:none;cursor:grab}
+.toast{position:fixed;left:50%;bottom:calc(var(--nav-h) + var(--safe-b) + 40px);z-index:80;display:flex;gap:20px;align-items:center;padding:12px 20px;border-radius:999px;background:var(--insight-bg);color:#fff;font-size:14px;font-weight:600;white-space:nowrap;box-shadow:var(--insight-shadow);transform:translate(-50%,12px);opacity:0;visibility:hidden;transition:.25s}
+.toast.show{transform:translate(-50%,0);opacity:1;visibility:visible}
+.toast button{color:var(--p-on-dark);font-weight:700;font-size:14px}
+
+/* ── Calendario e risparmio ── */
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}
+.cal b{font-size:11px;color:var(--muted);padding-bottom:6px}
+.cal button{display:flex;flex-direction:column;align-items:center;min-height:56px;padding:4px 0;border-top:1px solid var(--line)}
+.cal i{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:15px;font-weight:600}
+.cal .today i{color:#FF3B30}
+.cal .on i{background:var(--ink);color:var(--card)}
+.cal .today.on i{background:#FF3B30;color:#fff}
+.cal small{font-size:9.5px;font-weight:700;color:var(--amount-ink);white-space:nowrap}
+.cal small.in{color:var(--in-ink)}
+.tx-line{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.tx-line:last-child{border-bottom:none}
+.tx-line .st-val{margin:0}
+.trend-legend{display:none}
+.sav-total{font-size:44px;font-weight:800;margin-bottom:6px}
+
+/* bottoni affiancati: altezza comoda e stessa larghezza */
+.budget-row .btn-soft{min-height:48px;padding:12px 20px}
+.budget-row:not(:has(.input)) .btn-soft{flex:1}

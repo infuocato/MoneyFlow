@@ -1,6 +1,6 @@
 // Quando modifichi l'app, aumenta il numero di versione
 const CACHE = 'moneyflow-v1';
-const LOCAL = ['./', 'index.html', 'style.css', 'script.js', 'manifest.webmanifest',
+const LOCAL = ['./', 'index.html', 'style.css', 'script.js', 'gestures.js', 'features.js', 'apple-touch-icon.png', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon-48.png', 'icons/apple-touch-icon.png'];
 const FA = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/';
 const REMOTE = [FA + 'css/all.min.css', FA + 'webfonts/fa-solid-900.woff2',

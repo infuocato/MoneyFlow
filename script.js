@@ -428,14 +428,18 @@ const DB=(function(){
         mem.clear();data.forEach((v,k)=>mem.set(k,v));
         if(!mem.has('__migrated')){
           // primo avvio con IndexedDB: importa i dati salvati in precedenza in localStorage
+          const copy=[];
           ls.keys().forEach(k=>{
             const v=k&&ls.get(k);
-            if(v!=null&&!mem.has(k)){mem.set(k,v);write(s=>s.put(v,k));}
+            if(v!=null&&!mem.has(k)){mem.set(k,v);copy.push([k,v]);}
           });
-          mem.set('__migrated','1');write(s=>s.put('1','__migrated'));
+          mem.set('__migrated','1');
+          failed=false;
+          write(s=>{copy.forEach(([k,v])=>s.put(v,k));s.put('1','__migrated');});
           await flush();
           // se la copia è riuscita, toglie da localStorage tutto tranne le preferenze duplicate
           if(!failed)ls.keys().forEach(k=>{if(k&&!MIRROR.includes(k))ls.del(k)});
+          else db=null;   // copia fallita: si continua con localStorage e si riprova al prossimo avvio
         }
       }
     }
@@ -518,7 +522,6 @@ let addType='out';      // pagina Nuovo: 'out' | 'in'
 let selectedCat='Groceries';
 let editingDate=null;
 let viewingKey=curKey();
-let selectedShopCat='Groceries';
 
 /* ══════════════════════════════════════
    THEME (chiaro / scuro / automatico)
@@ -646,8 +649,6 @@ function applyLang(){
   s('lbl-income',T.income); s('lbl-balance',T.balance);
   s('lbl-your-money',T.yourMoney); s('lbl-budget',T.monthlyBudget);
   s('lbl-last-expenses',T.lastTx); s('lnk-view-all',T.viewAll);
-  s('lbl-shopping-list',T.shoppingList); s('lbl-add-item',T.addItem);
-  $('shopDesc').placeholder=T.shopDescPlaceholder;
   // add
   s('lbl-amount',T.amount); s('lbl-category',T.category); s('lbl-description',T.description);
   $('desc').placeholder=T.descPlaceholder;
@@ -771,61 +772,8 @@ function load(){
     sub.textContent=T.projection+': '+fmtMoney(t/day*dim);
   }else{sub.style.display='none';sub.textContent='';}
 
-  renderShoppingList();
   const l3=$('last3'),last=e.slice().reverse().slice(0,3);
   l3.innerHTML=last.length?last.map(x=>txRow(x,false)).join(''):`<div class="empty">${esc(T.noTx)}</div>`;
-}
-
-/* ══════════════════════════════════════
-   SHOPPING LIST
-══════════════════════════════════════ */
-function getShopping(){const v=readJSON('shopping',[]);return Array.isArray(v)?v:[]}
-function saveShopping(list){lsSet('shopping',JSON.stringify(list))}
-
-function selectShopCat(el){
-  document.querySelectorAll('.shop-cat-btn').forEach(x=>x.classList.remove('selected'));
-  el.classList.add('selected');selectedShopCat=el.dataset.cat;
-}
-
-function addShoppingItem(){
-  const desc=$('shopDesc').value.trim();
-  const price=parseFloat($('shopPrice').value);
-  if(!desc||isNaN(price)||price<=0)return;
-  const list=getShopping();
-  list.push({id:uniqueDate(list),desc,amount:price,cat:selectedShopCat});
-  saveShopping(list);
-  $('shopDesc').value='';
-  $('shopPrice').value='';
-  haptic(10);
-  renderShoppingList();
-}
-
-function renderShoppingList(){
-  const list=getShopping(),container=$('shoppingList');
-  if(!container)return;
-  if(!list.length){container.innerHTML=`<div class="empty">${esc(T.noShopping)}</div>`;return;}
-  container.innerHTML=list.map(item=>`
-    <div class="shop-item" data-id="${item.id}">
-      <div class="shop-checkbox" role="button" tabindex="0" aria-label="${esc(T.addBtn)}" onclick="toggleShoppingItem(${item.id})"><i class="fas fa-check"></i></div>
-      <div class="shop-info"><div class="shop-desc">${esc(item.desc)}</div><div class="shop-sub">${catIcons[item.cat]||'📦'} ${esc(T.cats[item.cat]||item.cat)}</div></div>
-      <div class="shop-price">${fmtMoney(item.amount)}</div>
-      <div class="shop-delete-btn" role="button" tabindex="0" aria-label="${esc(T.deleteBtn)}" onclick="deleteShoppingItem(${item.id})"><i class="fas fa-xmark"></i></div>
-    </div>`).join('');
-}
-
-function toggleShoppingItem(id){
-  const list=getShopping(),idx=list.findIndex(x=>x.id===id);if(idx===-1)return;
-  const item=list[idx];
-  const e=getExp();
-  e.push({amount:item.amount,cat:item.cat,date:uniqueDate(e),desc:item.desc,recurring:false,type:'out'});
-  saveExp(e);
-  list.splice(idx,1);saveShopping(list);
-  showConfirm();
-  load();refreshActivityIfVisible();
-}
-
-function deleteShoppingItem(id){
-  saveShopping(getShopping().filter(x=>x.id!==id));haptic(10);renderShoppingList();
 }
 
 function txRow(x,editable){
