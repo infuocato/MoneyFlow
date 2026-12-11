@@ -1,3 +1,36 @@
+/* Font e icone inclusi nell'app: nessuna richiesta a server esterni (privacy + velocità) */
+@font-face{font-family:'Inter';font-style:normal;font-weight:100 900;font-display:swap;src:url(fonts/inter-latin-wght-normal.woff2) format('woff2')}
+@font-face{font-family:'Font Awesome 6 Free';font-style:normal;font-weight:900;font-display:block;src:url(fonts/fa-subset.woff2) format('woff2')}
+.fas{font-family:'Font Awesome 6 Free';font-weight:900;font-style:normal;font-variant:normal;display:inline-block;line-height:1;text-rendering:auto;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+.fa-arrow-down::before{content:"\f063"}
+.fa-arrow-right-arrow-left::before{content:"\f0ec"}
+.fa-arrow-trend-up::before{content:"\e098"}
+.fa-arrow-up::before{content:"\f062"}
+.fa-ban::before{content:"\f05e"}
+.fa-bolt::before{content:"\f0e7"}
+.fa-bullseye::before{content:"\f140"}
+.fa-check::before{content:"\f00c"}
+.fa-chevron-left::before{content:"\f053"}
+.fa-chevron-right::before{content:"\f054"}
+.fa-circle-check::before{content:"\f058"}
+.fa-circle-exclamation::before{content:"\f06a"}
+.fa-circle-half-stroke::before{content:"\f042"}
+.fa-circle-info::before{content:"\f05a"}
+.fa-download::before{content:"\f019"}
+.fa-gear::before{content:"\f013"}
+.fa-house::before{content:"\f015"}
+.fa-lock::before{content:"\f023"}
+.fa-moon::before{content:"\f186"}
+.fa-pencil::before{content:"\f303"}
+.fa-piggy-bank::before{content:"\f4d3"}
+.fa-plus::before{content:"\2b"}
+.fa-scale-balanced::before{content:"\f24e"}
+.fa-sun::before{content:"\f185"}
+.fa-trash-can::before{content:"\f2ed"}
+.fa-triangle-exclamation::before{content:"\f071"}
+.fa-wallet::before{content:"\f555"}
+.fa-wand-magic-sparkles::before{content:"\e2ca"}
+.fa-xmark::before{content:"\f00d"}
 /* ═══════════════════════════════════════
    MoneyFlow — light fintech UI
 ═══════════════════════════════════════ */
@@ -66,14 +99,14 @@
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html{
   background:var(--html-bg);
-  touch-action:pan-x pan-y;            /* niente pinch-zoom né double-tap zoom */
+  touch-action:manipulation;            /* niente double-tap zoom; il pinch resta disponibile (accessibilità) */
   -webkit-text-size-adjust:100%;text-size-adjust:100%;
   overscroll-behavior:none;            /* niente pull-to-refresh / rimbalzo */
 }
 body{
   font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
   background:var(--bg);color:var(--ink);
-  max-width:520px;margin:0 auto;min-height:100dvh;position:relative;
+  max-width:520px;margin:0 auto;min-height:100vh;min-height:100dvh;position:relative;
   -webkit-font-smoothing:antialiased;overflow-x:hidden;
 }
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -85,7 +118,7 @@ input{font-family:inherit;color:var(--ink)}
 [role=button]{cursor:pointer}
 
 /* ── PAGES ── */
-.page{display:none;min-height:100dvh}
+.page{display:none;min-height:100vh;min-height:100dvh}
 .page.active{display:block;animation:pageIn .35s cubic-bezier(.2,.8,.2,1)}
 @keyframes pageIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 
@@ -368,7 +401,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 .fab:active{transform:translateX(-50%) scale(.9) rotate(90deg)}
 
 /* ── BOTTOM SHEET ── */
-.sheet-overlay{position:fixed;inset:0;background:var(--overlay);backdrop-filter:blur(3px);opacity:0;pointer-events:none;transition:opacity .3s;z-index:90}
+.sheet-overlay{position:fixed;inset:0;background:var(--overlay);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);opacity:0;pointer-events:none;transition:opacity .3s;z-index:90}
 .sheet-overlay.open{opacity:1;pointer-events:auto}
 .sheet{
   position:fixed;left:50%;bottom:0;width:100%;max-width:520px;z-index:100;background:var(--sheet-bg);
@@ -478,7 +511,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 .ob-dots i.on{background:#fff}
 .ob-logo{
   position:relative;z-index:1;width:76px;height:76px;margin:22px auto 14px;border-radius:26px;display:grid;place-items:center;font-size:32px;
-  background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.4);backdrop-filter:blur(10px);
+  background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.4);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
   box-shadow:0 12px 30px rgba(40,10,120,.28);transition:all .3s cubic-bezier(.2,.8,.2,1);
 }
 .ob-brand{position:relative;z-index:1;font-size:28px;font-weight:800;letter-spacing:-.03em;transition:font-size .3s}
@@ -547,3 +580,6 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 /* bottoni affiancati: altezza comoda e stessa larghezza */
 .budget-row .btn-soft{min-height:48px;padding:12px 20px}
 .budget-row:not(:has(.input)) .btn-soft{flex:1}
+
+/* rispetta "riduci animazioni" del sistema */
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}

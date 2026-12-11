@@ -13,7 +13,7 @@ const el=(tag,cls,html)=>{const e=document.createElement(tag);e.className=cls;if
 
 /* ── Annulla ── */
 const toast=el('div','toast','<span></span><button type="button"></button>');
-document.body.appendChild(toast);
+toast.setAttribute('role','status');toast.setAttribute('aria-live','polite');document.body.appendChild(toast);
 let timer,undo;
 function notify(fn){
   undo=fn;toast.firstChild.textContent=tr(1);toast.lastChild.textContent=tr(2);
@@ -32,7 +32,7 @@ function target(node){
   const row=node.closest('.tx-row');if(!row)return null;
   const box=row.parentElement.id;
   if(box==='recurringList'){const n=[...row.parentElement.children].indexOf(row);
-    return{row,del:()=>removeFrom(()=>readJSON('recurring',[]),l=>lsSet('recurring',JSON.stringify(l)),()=>n)}}
+    return{row,del:()=>removeFrom(()=>getRecurring(),l=>lsSet('recurring',JSON.stringify(l)),()=>n)}}
   // i mesi passati restano in sola lettura, come per la matita
   if(box==='last3'||(box==='historyList'&&row.querySelector('.tx-edit-btn'))){
     const key=box==='last3'?curKey():viewingKey,date=+row.dataset.date;
@@ -95,7 +95,7 @@ document.addEventListener('click',e=>{
 });
 
 /* ── Backup ── */
-const MINE=/^(e_|b_|rec_applied_)\d{4}-\d{1,2}$|^(recurring|shopping|warnThreshold|setupDone|lang|theme|accent|accentVars|savings)$/;
+const MINE=/^(e_|b_|rec_applied_)\d{4}-\d{1,2}$|^(recurring|shopping|warnThreshold|setupDone|lang|theme|accent|savings)$/;
 const card=el('div','card','<div class="settings-label"></div><div class="settings-sub"></div><div class="budget-row" style="margin-top:12px"><button class="btn-soft"></button><button class="btn-soft"></button></div><input type="file" accept=".json,application/json" hidden>');
 const main=document.querySelector('#settingsPage main');main.insertBefore(card,main.lastElementChild);
 const [title,sub,row,file]=card.children,[save,restore]=row.children;
@@ -110,14 +110,33 @@ save.onclick=async()=>{
   const a=el('a','');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();
 };
 restore.onclick=()=>file.click();
+// controlla e ripulisce ogni voce del backup: un file manomesso non deve poter inserire codice o numeri non validi
+function clean(k,v){
+  let a;try{a=JSON.parse(v)}catch(e){a=undefined}
+  if(/^e_/.test(k))return Array.isArray(a)&&a.length<=50000?JSON.stringify(a.map(cleanTx).filter(Boolean)):null;
+  if(/^b_/.test(k)){const n=clampMoney(v);return isNaN(n)?null:String(n)}
+  if(/^rec_applied_/.test(k))return'1';
+  if(k==='recurring')return Array.isArray(a)?JSON.stringify(cleanRecurring(a)):null;
+  if(k==='savings')return a&&typeof a==='object'?JSON.stringify(cleanSavings(a)):null;
+  if(k==='warnThreshold'){const n=Math.round(+v);return n>=40&&n<=95?String(n):null}
+  if(k==='setupDone')return'1';
+  if(k==='lang')return TRANSLATIONS[v]?v:null;
+  if(k==='theme')return['light','dark','auto'].includes(v)?v:null;
+  if(k==='accent')return/^#[0-9a-f]{6}$/i.test(v)?v.toUpperCase():null;
+  if(k==='shopping')return a!==undefined&&v.length<1e6?v:null;
+  return null;
+}
 file.onchange=async()=>{
   try{
-    const j=JSON.parse(await file.files[0].text());
-    const list=Object.entries(j.data).filter(([k,v])=>MINE.test(k)&&typeof v==='string');
-    if(j.app!=='MoneyFlow'||!list.length)throw 0;
+    const f=file.files[0];if(!f||f.size>10e6)throw 0;
+    const j=JSON.parse(await f.text());
+    if(j.app!=='MoneyFlow'||!j.data||typeof j.data!=='object')throw 0;
+    const list=Object.entries(j.data).filter(([k,v])=>MINE.test(k)&&typeof v==='string').map(([k,v])=>[k,clean(k,v)]).filter(([k,v])=>v!==null);
+    if(!list.length)throw 0;
     if(confirm(tr(7))){
       DB.keys().filter(k=>MINE.test(k)).forEach(k=>DB.remove(k));
       list.forEach(([k,v])=>DB.set(k,v));
+      const ac=DB.get('accent');if(ac)setAccent(ac);   // ricalcola i colori dal solo valore validato
       await DB.flush();location.reload();
     }
   }catch(e){alert(tr(8))}

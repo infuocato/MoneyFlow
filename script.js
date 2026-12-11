@@ -474,6 +474,22 @@ function lsGet(k){return DB.get(k)}
 function lsSet(k,v){DB.set(k,v)}
 function readJSON(k,fb){try{const v=JSON.parse(DB.get(k));return v==null?fb:v}catch(e){return fb}}
 const $=id=>document.getElementById(id);
+/* ── Validazione dati (backup importati, memoria corrotta, numeri enormi) ── */
+const MAX_MONEY=999999999.99;
+function clampMoney(v){v=Math.round(parseFloat(v)*100)/100;return isFinite(v)&&v>=0&&v<=MAX_MONEY?v:NaN}
+function cleanTx(x){
+  if(!x||typeof x!=='object')return null;
+  const a=Math.round(+x.amount*100)/100,d=Math.floor(+x.date);
+  if(!isFinite(a)||a<=0||a>MAX_MONEY||!isFinite(d)||d<=0)return null;
+  return{amount:a,cat:typeof x.cat==='string'?x.cat.slice(0,40):'Other',date:d,desc:typeof x.desc==='string'?x.desc.slice(0,40):'',recurring:!!x.recurring,type:x.type==='in'?'in':'out'};
+}
+function cleanRecurring(l){return(Array.isArray(l)?l:[]).map(r=>{const t=cleanTx(r&&{amount:r.amount,cat:r.cat,date:1,desc:r.desc,type:r.type});return t&&{amount:t.amount,cat:t.cat,desc:t.desc,type:t.type}}).filter(Boolean)}
+function getRecurring(){return cleanRecurring(readJSON('recurring',[]))}
+function cleanSavings(r){
+  r=r&&typeof r==='object'?r:{};
+  const g=a=>(Array.isArray(a)?a:[]).filter(x=>x&&typeof x.n==='string'&&+x.t>0&&+x.t<=MAX_MONEY).map(x=>({n:x.n.slice(0,40),t:Math.round(+x.t*100)/100}));
+  return{on:!!r.on,off:/^\d{4}-\d{2}$/.test(r.off)?r.off:null,goals:g(r.goals).slice(0,1),done:g(r.done)};
+}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 
 /* ══════════════════════════════════════
@@ -491,7 +507,7 @@ const INCOME_KEYS=['Salary','Extra','Gift','Refund','OtherIn'];
 // ogni movimento ha type:'in' (entrata) o 'out' (uscita); i vecchi dati senza type sono uscite
 const isIn=x=>!!x&&x.type==='in';
 const needsDesc=c=>c==='Other'||c==='OtherIn';   // categorie "Altro": chiedono una descrizione
-const sumAmt=l=>l.reduce((a,x)=>a+x.amount,0);
+const sumAmt=l=>Math.round(l.reduce((a,x)=>a+x.amount,0)*100)/100;
 function fmtSigned(n){n=Math.round((+n||0)*100)/100;return (n<0?'−':n>0?'+':'')+fmtMoney(Math.abs(n))}
 
 function curKey(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
@@ -693,7 +709,7 @@ function applyLang(){
 /* ══════════════════════════════════════
    STORAGE
 ══════════════════════════════════════ */
-function getExp(key){const v=readJSON('e_'+(key||curKey()),[]);return Array.isArray(v)?v:[]}
+function getExp(key){const v=readJSON('e_'+(key||curKey()),[]);return Array.isArray(v)?v.map(cleanTx).filter(Boolean):[]}
 function saveExp(e,key){lsSet('e_'+(key||curKey()),JSON.stringify(e))}
 function getBudget(key){return +lsGet('b_'+(key||curKey()))||0}
 function getThreshold(){return +lsGet('warnThreshold')||70}
@@ -844,72 +860,9 @@ function renderActivity(){
   renderTrend();
 }
 
-function renderBreakdown(all,inc,out){
-  const svg=$('donutSvg'),list=$('catList');
-  const r=74,cx=100,cy=100,circ=2*Math.PI*r,sw=26;
-  let rows=[],total=0;
-  if(typeFilter==='all'){
-    // vista generale: entrate contro uscite
-    total=inc+out;
-    $('breakTitle').textContent=T.incVsExp;
-    $('donutLabel').textContent=T.balance;
-    $('donutTotal').textContent=fmtSigned(inc-out);
-    if(inc)rows.push({cls:'cat-flow-in',icon:'<i class="fas fa-arrow-down"></i>',label:T.income,val:inc,color:'#16A34A',click:"setTypeFilter('in')"});
-    if(out)rows.push({cls:'cat-flow-out',icon:'<i class="fas fa-arrow-up"></i>',label:T.expenses,val:out,color:'#EF4444',click:"setTypeFilter('out')"});
-  }else{
-    // vista per tipo: distribuzione per categoria (tocca una riga per filtrare l'elenco)
-    const wantIn=typeFilter==='in',src=all.filter(x=>isIn(x)===wantIn),by={};
-    src.forEach(x=>{by[x.cat]=(by[x.cat]||0)+x.amount});
-    total=sumAmt(src);
-    $('breakTitle').textContent=wantIn?T.catIn:T.catOut;
-    $('donutLabel').textContent=wantIn?T.totalIn:T.totalOut;
-    $('donutTotal').textContent=fmtMoney(total);
-    rows=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([cat,val])=>({
-      cls:catClass[cat]||'cat-other',icon:catIcons[cat]||'📦',label:T.cats[cat]||cat,val,
-      color:catColors[cat]||'#999',click:`toggleCatFilter('${cat}')`,sel:catFilter===cat
-    }));
-  }
-  let paths=`<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" style="stroke:var(--line)" stroke-width="${sw}"/>`;
-  if(!total){
-    svg.innerHTML=paths;
-    list.innerHTML=`<div class="empty">${esc(T.noData)}</div>`;
-    return;
-  }
-  const gap=rows.length>1?2:0;let offset=0;
-  rows.forEach(rw=>{
-    const dash=rw.val/total*circ;
-    paths+=`<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${rw.color}" stroke-width="${sw}" stroke-dasharray="${Math.max(dash-gap,0.5)} ${circ}" stroke-dashoffset="${-offset}"/>`;
-    offset+=dash;
-  });
-  svg.innerHTML=paths;
-  list.innerHTML=rows.map(rw=>{
-    const p=rw.val/total*100;
-    return `<div class="cat-row ${rw.cls}${rw.sel?' sel':''}" role="button" tabindex="0" onclick="${rw.click}">
-      <div class="cat-row-top">
-        <div class="tx-icon ${rw.cls}">${rw.icon}</div>
-        <div class="tx-info"><div class="tx-cat">${esc(rw.label)}</div><div class="tx-sub">${p.toFixed(1)}%</div></div>
-        <div class="cat-row-val">${fmtMoney(rw.val)}</div>
-      </div>
-      <div class="bar-track"><div class="bar-fill" style="width:${p.toFixed(1)}%;background:var(--c)"></div></div>
-    </div>`;}).join('');
-}
-
-// andamento mensile: entrate e uscite affiancate (ultimi 6 mesi); tocca un mese per aprirlo
-function renderTrend(){
-  const keys=allKeys();if(!keys.includes(curKey()))keys.push(curKey());
-  keys.sort();
-  const data=keys.slice(-6).map(k=>{
-    const e=getExp(k);
-    return{key:k,label:T.months[+k.split('-')[1]-1].slice(0,3),inc:sumAmt(e.filter(isIn)),out:sumAmt(e.filter(x=>!isIn(x)))};
-  });
-  const mx=Math.max(...data.flatMap(d=>[d.inc,d.out]),1);
-  const h=v=>v?Math.max(6,v/mx*120):3;
-  $('monthlyBars').innerHTML=`<div class="trend">`+data.map(d=>`
-    <div class="trend-col${d.key===viewingKey?' sel':''}" role="button" tabindex="0" onclick="pickMonth('${d.key}')">
-      <div class="trend-pair"><div class="trend-bar in" style="height:${h(d.inc)}px"></div><div class="trend-bar" style="height:${h(d.out)}px"></div></div>
-      <div class="trend-lbl">${esc(d.label)}</div>
-    </div>`).join('')+`</div>`;
-}
+// sostituite da features.js (calendario e mesi passati)
+function renderBreakdown(){}
+function renderTrend(){}
 
 /* ══════════════════════════════════════
    ADD
@@ -939,7 +892,7 @@ function setAddType(t){
   applyAddType();
 }
 function addTransaction(){
-  const v=parseFloat($('amount').value);
+  const v=clampMoney($('amount').value);
   if(isNaN(v)||v<=0)return;
   applyRecurring(); // prima le ricorrenti già salvate, così la nuova non viene duplicata
   const type=addType;
@@ -948,7 +901,7 @@ function addTransaction(){
   const e=getExp();
   e.push({amount:v,cat:selectedCat,date:uniqueDate(e),desc:description,recurring:isRec,type});
   saveExp(e);
-  if(isRec){const recs=readJSON('recurring',[]);recs.push({amount:v,cat:selectedCat,desc:description,type});lsSet('recurring',JSON.stringify(recs));
+  if(isRec){const recs=getRecurring();recs.push({amount:v,cat:selectedCat,desc:description,type});lsSet('recurring',JSON.stringify(recs));
     lsSet('rec_applied_'+curKey(),'1'); // questo movimento è già nel mese corrente: non va riapplicato
   }
   $('amount').value='';$('desc').value='';
@@ -959,15 +912,15 @@ function addTransaction(){
 
 function applyRecurring(){
   if(lsGet('rec_applied_'+curKey()))return;
-  const recs=readJSON('recurring',[]);if(!recs.length)return;
+  const recs=getRecurring();if(!recs.length)return;
   const e=getExp();
   recs.forEach(r=>e.push({amount:r.amount,cat:r.cat,date:uniqueDate(e),desc:r.desc||'',recurring:true,type:r.type==='in'?'in':'out'}));
   saveExp(e);lsSet('rec_applied_'+curKey(),'1');
 }
 
 function saveBudget(){
-  const v=parseFloat($('budget').value);
-  if(!isNaN(v)&&v>=0)lsSet('b_'+curKey(),v);
+  const v=clampMoney($('budget').value);
+  if(!isNaN(v))lsSet('b_'+curKey(),v);
   haptic(10);load();
   const saved=$('budgetSaved');
   if(saved){saved.style.display='block';setTimeout(()=>saved.style.display='none',2000);}
@@ -991,7 +944,7 @@ function renderSettings(){
   const b=getBudget();$('budget').value=b||'';
   document.querySelectorAll('.lang-btn').forEach(x=>x.classList.toggle('active',x.dataset.lang===currentLang));
   renderThemeButtons();renderAccentUI();
-  const recs=readJSON('recurring',[]);
+  const recs=getRecurring();
   const rl=$('recurringList');
   if(!recs.length){rl.innerHTML=`<div class="empty">${esc(T.noRecurringTx)}</div>`;}
   else{rl.innerHTML=recs.map((r,i)=>`
@@ -1006,7 +959,7 @@ function renderSettings(){
 
 function paintSlider(){const s=$('thresholdSlider');s.style.setProperty('--fill',((s.value-s.min)/(s.max-s.min)*100)+'%')}
 function updateThreshold(v){lsSet('warnThreshold',v);paintSlider();$('thresholdDisplay').textContent=v+'%';load();}
-function deleteRecurring(i){const recs=readJSON('recurring',[]);recs.splice(i,1);lsSet('recurring',JSON.stringify(recs));renderSettings();}
+function deleteRecurring(i){const recs=getRecurring();recs.splice(i,1);lsSet('recurring',JSON.stringify(recs));renderSettings();}
 
 /* ══════════════════════════════════════
    SHEET
@@ -1020,7 +973,7 @@ function openSheet(date){
 }
 function closeSheet(){$('sheetOverlay').classList.remove('open');$('sheet').classList.remove('open');editingDate=null;}
 function saveEdit(){
-  const v=parseFloat($('editAmount').value);if(isNaN(v)||v<=0)return;
+  const v=clampMoney($('editAmount').value);if(isNaN(v)||v<=0)return;
   const e=getExp(viewingKey),idx=e.findIndex(x=>x.date===editingDate);if(idx===-1)return;
   e[idx].amount=v;if(needsDesc(e[idx].cat))e[idx].desc=$('editDesc').value.trim();
   saveExp(e,viewingKey);closeSheet();haptic(10);renderActivity();load();
@@ -1074,11 +1027,9 @@ function animateTutSteps(id){
 
 
 /* ══════════════════════════════════════
-   COMPORTAMENTO "DA APP": niente zoom
+   COMPORTAMENTO "DA APP"
 ══════════════════════════════════════ */
-// iOS Safari ignora user-scalable=no: blocchiamo pinch e gesture a mano
-['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
-document.addEventListener('touchmove',e=>{if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false});
+// lo zoom con due dita resta attivo (accessibilità): niente blocchi sui gesti
 document.addEventListener('contextmenu',e=>{if(matchMedia('(pointer: coarse)').matches&&!/^(INPUT|TEXTAREA)$/.test(e.target.tagName))e.preventDefault()});
 
 /* ══════════════════════════════════════
@@ -1335,6 +1286,68 @@ const DISCLAIMER = {
   ]
  }
 };
+const PRIVACY = {
+ "it": [
+  "Privacy, cookie e archiviazione locale",
+  "MoneyFlow non usa cookie, non richiede un account e non invia i tuoi dati a nessun server.",
+  [
+   "Movimenti, budget e preferenze sono salvati solo sul tuo dispositivo, nella memoria locale del browser (IndexedDB e localStorage), necessaria al funzionamento dell'app.",
+   "Nessun cookie, analytics, pubblicità o servizio di terze parti: font e icone sono inclusi nell'app.",
+   "Per questo non serve alcun consenso. Puoi cancellare tutto in qualsiasi momento da Impostazioni."
+  ],
+  "Come ogni sito web, il server che ospita l'app può registrare il tuo indirizzo IP nei log tecnici. Il backup e il file CSV che esporti contengono dati finanziari non cifrati: conservali con cura."
+ ],
+ "en": [
+  "Privacy, cookies and local storage",
+  "MoneyFlow does not use cookies, does not require an account and does not send your data to any server.",
+  [
+   "Transactions, budgets and preferences are saved only on your device, in the browser's local storage (IndexedDB and localStorage), which the app needs in order to work.",
+   "No cookies, analytics, ads or third-party services: fonts and icons are bundled with the app.",
+   "For this reason no consent is needed. You can delete everything at any time from Settings."
+  ],
+  "Like any website, the server hosting the app may record your IP address in technical logs. The backup and CSV files you export contain unencrypted financial data: keep them safe."
+ ],
+ "es": [
+  "Privacidad, cookies y almacenamiento local",
+  "MoneyFlow no usa cookies, no requiere cuenta y no envía tus datos a ningún servidor.",
+  [
+   "Los movimientos, presupuestos y preferencias se guardan solo en tu dispositivo, en el almacenamiento local del navegador (IndexedDB y localStorage), necesario para que la app funcione.",
+   "Sin cookies, analíticas, publicidad ni servicios de terceros: las fuentes y los iconos van incluidos en la app.",
+   "Por eso no se necesita consentimiento. Puedes borrarlo todo en cualquier momento desde Ajustes."
+  ],
+  "Como cualquier sitio web, el servidor que aloja la app puede registrar tu dirección IP en sus registros técnicos. La copia de seguridad y el CSV que exportas contienen datos financieros sin cifrar: guárdalos con cuidado."
+ ],
+ "fr": [
+  "Confidentialité, cookies et stockage local",
+  "MoneyFlow n'utilise pas de cookies, ne demande pas de compte et n'envoie vos données à aucun serveur.",
+  [
+   "Les opérations, budgets et préférences sont enregistrés uniquement sur votre appareil, dans le stockage local du navigateur (IndexedDB et localStorage), nécessaire au fonctionnement de l'app.",
+   "Aucun cookie, outil d'analyse, publicité ou service tiers : les polices et les icônes sont incluses dans l'app.",
+   "Aucun consentement n'est donc nécessaire. Vous pouvez tout supprimer à tout moment depuis les Réglages."
+  ],
+  "Comme tout site web, le serveur qui héberge l'app peut enregistrer votre adresse IP dans ses journaux techniques. La sauvegarde et le fichier CSV exportés contiennent des données financières non chiffrées : conservez-les avec soin."
+ ],
+ "de": [
+  "Datenschutz, Cookies und lokaler Speicher",
+  "MoneyFlow verwendet keine Cookies, benötigt kein Konto und sendet deine Daten an keinen Server.",
+  [
+   "Buchungen, Budgets und Einstellungen werden nur auf deinem Gerät im lokalen Speicher des Browsers (IndexedDB und localStorage) gespeichert, den die App zum Funktionieren braucht.",
+   "Keine Cookies, Analysen, Werbung oder Drittanbieter-Dienste: Schriften und Symbole sind in der App enthalten.",
+   "Daher ist keine Einwilligung nötig. Du kannst jederzeit alles in den Einstellungen löschen."
+  ],
+  "Wie jede Website kann der Server, der die App hostet, deine IP-Adresse in technischen Protokollen speichern. Die exportierte Sicherung und die CSV-Datei enthalten unverschlüsselte Finanzdaten: bewahre sie sorgfältig auf."
+ ],
+ "pt": [
+  "Privacidade, cookies e armazenamento local",
+  "O MoneyFlow não usa cookies, não exige conta e não envia seus dados a nenhum servidor.",
+  [
+   "Movimentos, orçamentos e preferências ficam salvos apenas no seu dispositivo, no armazenamento local do navegador (IndexedDB e localStorage), necessário para o funcionamento do app.",
+   "Sem cookies, análises, anúncios ou serviços de terceiros: fontes e ícones estão incluídos no app.",
+   "Por isso não é necessário consentimento. Você pode apagar tudo a qualquer momento em Configurações."
+  ],
+  "Como qualquer site, o servidor que hospeda o app pode registrar seu endereço IP em logs técnicos. O backup e o CSV exportados contêm dados financeiros sem criptografia: guarde-os com cuidado."
+ ]
+};
 const DISC_UI = {
   it:{t:'Disclaimer',s:"Policy e avvertenze sull'uso dell'app",r:'Leggi',c:'Chiudi'},
   en:{t:'Disclaimer',s:'Policy and notes on using the app',r:'Read',c:'Close'},
@@ -1349,7 +1362,7 @@ function renderDisclaimer(){
   const d=DISCLAIMER[currentLang]||DISCLAIMER.en;
   const esc=x=>String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   let html='<p>'+esc(d.intro)+'</p>';
-  d.s.forEach(([title,lead,items,tail])=>{
+  d.s.concat([PRIVACY[currentLang]||PRIVACY.en]).forEach(([title,lead,items,tail])=>{
     html+='<h4>'+esc(title)+'</h4><p>'+esc(lead)+'</p>';
     if(items.length)html+='<ul>'+items.map(i=>'<li>'+esc(i)+'</li>').join('')+'</ul>';
     if(tail)html+='<p>'+esc(tail)+'</p>';
@@ -1376,7 +1389,7 @@ const SETUP_UI = {
   "h2t": "Resta nel budget",
   "h2s": "Vedi quanto ti resta ogni mese e ricevi avvisi",
   "h3t": "Privacy prima di tutto",
-  "h3s": "I tuoi dati restano sul tuo dispositivo",
+  "h3s": "I tuoi dati restano sul tuo dispositivo · nessun cookie, nessun account",
   "tA": "Personalizza",
   "sA": "Scegli l'aspetto dell'app",
   "tB": "Budget mensile",
@@ -1396,7 +1409,7 @@ const SETUP_UI = {
   "h2t": "Stay within budget",
   "h2s": "See what is left each month and get alerts",
   "h3t": "Private by design",
-  "h3s": "Your data stays on your device",
+  "h3s": "Your data stays on your device · no cookies, no account",
   "tA": "Make it yours",
   "sA": "Choose how the app looks",
   "tB": "Monthly budget",
@@ -1416,7 +1429,7 @@ const SETUP_UI = {
   "h2t": "Mantente dentro del presupuesto",
   "h2s": "Mira cuánto te queda cada mes y recibe avisos",
   "h3t": "Privacidad ante todo",
-  "h3s": "Tus datos se quedan en tu dispositivo",
+  "h3s": "Tus datos se quedan en tu dispositivo · sin cookies ni cuenta",
   "tA": "Personalízala",
   "sA": "Elige el aspecto de la app",
   "tB": "Presupuesto mensual",
@@ -1436,7 +1449,7 @@ const SETUP_UI = {
   "h2t": "Respectez votre budget",
   "h2s": "Voyez ce qu'il vous reste chaque mois et recevez des alertes",
   "h3t": "La confidentialité avant tout",
-  "h3s": "Vos données restent sur votre appareil",
+  "h3s": "Vos données restent sur votre appareil · aucun cookie, aucun compte",
   "tA": "Personnalisez",
   "sA": "Choisissez l'apparence de l'app",
   "tB": "Budget mensuel",
@@ -1456,7 +1469,7 @@ const SETUP_UI = {
   "h2t": "Im Budget bleiben",
   "h2s": "Sieh jeden Monat, was übrig ist, und erhalte Hinweise",
   "h3t": "Datenschutz zuerst",
-  "h3s": "Deine Daten bleiben auf deinem Gerät",
+  "h3s": "Deine Daten bleiben auf deinem Gerät · keine Cookies, kein Konto",
   "tA": "Passe es an",
   "sA": "Wähle das Aussehen der App",
   "tB": "Monatsbudget",
@@ -1476,7 +1489,7 @@ const SETUP_UI = {
   "h2t": "Fique dentro do orçamento",
   "h2s": "Veja quanto sobra a cada mês e receba avisos",
   "h3t": "Privacidade em primeiro lugar",
-  "h3s": "Seus dados ficam no seu dispositivo",
+  "h3s": "Seus dados ficam no seu dispositivo · sem cookies nem conta",
   "tA": "Personalize",
   "sA": "Escolha a aparência do app",
   "tB": "Orçamento mensal",
@@ -1516,12 +1529,60 @@ function setupChips(){
 }
 function setupPick(n){$('setupBudget').value=n;setupChips();haptic(8);}
 function finishSetup(skip){
-  const v=skip===true?NaN:parseFloat($('setupBudget').value);
-  if(!isNaN(v)&&v>=0)lsSet('b_'+curKey(),v);   // vuoto = nessun budget, si imposta dopo da Impostazioni
+  const v=skip===true?NaN:clampMoney($('setupBudget').value);
+  if(!isNaN(v))lsSet('b_'+curKey(),v);   // vuoto = nessun budget, si imposta dopo da Impostazioni
   lsSet('setupDone','1');
   document.body.classList.remove('setup');
   show('home','nav-home');load();
 }
+
+/* ══════════════════════════════════════
+   LINK DIRETTO PER LE AUTOMAZIONI
+   #/aggiungispesa/IMPORTO/ESERCENTE[/CATEGORIA]
+   #/aggiungientrata/IMPORTO/DESCRIZIONE[/CATEGORIA]
+   Il testo dopo # non viene mai inviato al server.
+══════════════════════════════════════ */
+const DL_OUT={groceries:'Groceries',spesa:'Groceries',transport:'Transport',trasporti:'Transport',home:'Home',casa:'Home',fun:'Fun',svago:'Fun',other:'Other',altro:'Other'};
+const DL_IN={salary:'Salary',stipendio:'Salary',extra:'Extra',gift:'Gift',regalo:'Gift',refund:'Refund',rimborso:'Refund',other:'OtherIn',altro:'OtherIn'};
+// Apple non passa la categoria di Wallet alle automazioni (solo carta, esercente, importo, nome): la si deduce dal nome dell'esercente
+const DL_GUESS=[
+ ['Groceries',/esselunga|\bcoop\b|conad|carrefour|lidl|eurospin|\bmd\b|\bpam\b|penny|\baldi\b|despar|famila|bennet|tigros|panorama|naturasi|supermerc|ipercoop|iper\b|alimentar|macelleri|panificio|forno|ortofrutta|market|spesa/i],
+ ['Transport',/trenitalia|italo|trenord|\batm\b|atac|uber|\bbolt\b|freenow|taxi|autostrad|telepass|\beni\b|\bq8\b|tamoil|\besso\b|\bshell\b|\berg\b|\bip\b|benzin|carburant|distributore|parcheggio|flixbus|ryanair|easyjet|ita airways|lime\b|bike|swapfiets/i],
+ ['Home',/enel|\bhera\b|\ba2a\b|\biren\b|edison|plenitude|sorgenia|\btim\b|vodafone|windtre|fastweb|iliad|ikea|leroy|brico|affitto|condomin|idraulic|ferramenta|casa\b/i],
+ ['Fun',/netflix|spotify|disney|prime video|dazn|cinema|teatro|steam|playstation|xbox|nintendo|ristorant|pizzeria|trattoria|osteria|mcdonald|burger|\bkfc\b|starbucks|just ?eat|deliveroo|glovo|\bbar\b|\bpub\b|gelateri|discotec|concert|ticketone|eventbrite|palestra/i]
+];
+function dlAmount(s){
+  s=String(s).replace(/€|euro?|\u00a0/gi,'').trim();
+  if(!/^[+\-−]?\s*\d[\d.,\s]*$/.test(s))return NaN;   // solo cifre (con € e segno): niente lettere o notazione scientifica
+  s=s.replace(/[^\d.,]/g,'');
+  if(!s)return NaN;
+  const c=s.lastIndexOf(','),d=s.lastIndexOf('.'),i=Math.max(c,d);
+  if(i>-1){
+    const multi=(s.match(/[.,]/g)||[]).length>1&&(c<0||d<0);   // "1.234.567": solo separatori delle migliaia
+    s=multi?s.replace(/[.,]/g,''):s.slice(0,i).replace(/[.,]/g,'')+'.'+s.slice(i+1);
+  }
+  const v=clampMoney(s);return v>0?v:NaN;
+}
+function handleDeepLink(){
+  const m=location.hash.match(/^#\/(aggiungispesa|aggiungientrata)\/([^/]*)\/([^/]*)(?:\/([^/]*))?$/i);
+  if(!m)return;
+  history.replaceState(null,'',location.pathname+location.search);   // il link vale una sola volta: un ricaricamento non lo ripete
+  if(!lsGet('setupDone')&&!allKeys().length)return;                   // prima configurazione ancora da fare
+  const dec=x=>{try{return decodeURIComponent(x.replace(/\+/g,' ')).trim()}catch(e){return x.trim()}};
+  const type=m[1].toLowerCase()==='aggiungientrata'?'in':'out',v=dlAmount(dec(m[2])),desc=dec(m[3]).slice(0,40);
+  if(isNaN(v))return;
+  const map=type==='in'?DL_IN:DL_OUT,given=map[dec(m[4]||'').toLowerCase()];
+  const guess=(DL_GUESS.find(([,re])=>re.test(desc))||[])[0];
+  const cat=given||(type==='in'?'OtherIn':guess||'Other');
+  applyRecurring();
+  const e=getExp(),now=Date.now();
+  // l'automazione a volte scatta due volte: una stessa operazione entro 2 minuti non si duplica
+  if(!e.some(x=>x.amount===v&&x.type===type&&x.desc===desc&&now-x.date<120000)){
+    e.push({amount:v,cat,date:uniqueDate(e),desc,recurring:false,type});saveExp(e);
+  }
+  show('home','nav-home');load();refreshActivityIfVisible();showConfirm();
+}
+window.addEventListener('hashchange',handleDeepLink);
 
 function initApp(){
   // le preferenze lette prima del caricamento del database vengono riallineate
@@ -1544,6 +1605,7 @@ function initApp(){
     document.querySelectorAll('#setupPage .lang-btn').forEach(b=>b.classList.toggle('active',b.dataset.lang===currentLang));
     document.body.classList.add('setup');show('setupPage',null);setupGo(1);
   }
+  handleDeepLink();
 }
 function boot(){DB.init().then(initApp,initApp);}   // l'app parte solo dopo aver caricato i dati
 if(document.readyState==='loading'){

@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="MoneyFlow: entrate, uscite e budget mensile. I dati restano sul tuo dispositivo, senza cookie né account.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="MoneyFlow">
@@ -17,21 +20,19 @@ var d=p==='dark'||(p!=='light'&&window.matchMedia&&matchMedia('(prefers-color-sc
 document.documentElement.setAttribute('data-theme',d?'dark':'light');
 var m=document.querySelector('meta[name="theme-color"]');if(m&&d)m.setAttribute('content','#4A27A8');
 try{var a=JSON.parse(localStorage.getItem('accentVars')||'null');if(a){var x=a[d?'dark':'light'];
-for(var k in x.v)document.documentElement.style.setProperty(k,x.v[k]);if(m)m.setAttribute('content',x.tc);}}catch(e){}})();
+for(var k in x.v)if(/^--(p|p-[a-z-]+|top-bg)$/.test(k)&&typeof x.v[k]==='string'&&!/url\(|@|;|\{/i.test(x.v[k]))document.documentElement.style.setProperty(k,x.v[k]);if(m&&/^#[0-9a-f]{6}$/i.test(x.tc))m.setAttribute('content',x.tc);}}catch(e){}})();
 </script>
 <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2">
 <title>MoneyFlow</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <script src="script.js" defer></script>
 <script src="gestures.js" defer></script>
 <script src="features.js" defer></script>
 </head>
 <body>
+<noscript><p style="padding:24px;font-family:sans-serif">MoneyFlow richiede JavaScript. / MoneyFlow needs JavaScript.</p></noscript>
 
 <!-- ═════════ SETUP (prima apertura) ═════════ -->
 <div id="setupPage" class="page">
@@ -245,10 +246,6 @@ for(var k in x.v)document.documentElement.style.setProperty(k,x.v[k]);if(m)m.set
       <div class="section-title" id="lbl-monthly-trend">Monthly trend</div>
     </div>
     <div class="card">
-      <div class="trend-legend">
-        <span><i class="lg in"></i><span id="lg-in">Income</span></span>
-        <span><i class="lg out"></i><span id="lg-out">Expenses</span></span>
-      </div>
       <div id="monthlyBars"></div>
     </div>
   </main>

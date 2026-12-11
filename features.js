@@ -49,7 +49,7 @@ renderTrend=function(){
 const MORE={it:['Totale risparmiato','Il tuo obiettivo'],en:['Total saved','Your goal'],es:['Total ahorrado','Tu meta'],fr:['Total épargné','Votre objectif'],de:['Insgesamt gespart','Dein Ziel'],pt:['Total poupado','Sua meta']};
 const more=i=>(MORE[currentLang]||MORE.en)[i];
 const cents=n=>Math.round(n*100)/100;
-const get=()=>Object.assign({on:false,goals:[]},readJSON('savings',{}));
+const get=()=>cleanSavings(readJSON('savings',{}));
 const put=s=>lsSet('savings',JSON.stringify(s));
 const left=k=>{const b=getBudget(k);return b?cents(Math.max(0,b-sumAmt(getExp(k).filter(x=>!isIn(x))))):0};
 // tutti i mesi conclusi con un budget; da spento si ferma al mese della disattivazione
@@ -82,7 +82,7 @@ page.onclick=e=>{
   if(a==='back')return show('home','nav-home');
   if(a==='toggle'){s.off=s.on?curKey():null;s.on=!s.on}
   else if(a==='goal'){
-    const n=$('goalName').value.trim(),t=parseFloat($('goalAmt').value);if(!n||!(t>0))return;
+    const n=$('goalName').value.trim(),t=clampMoney($('goalAmt').value);if(!n||!(t>0))return;
     s.goals=[{n,t}];
   }else if(a==='done'){
     const o=progress(s);if(!o||o.have<o.g.t||!confirm(`${DONE[currentLang]||DONE.en} “${o.g.n}”? −${fmtMoney(o.g.t)}`))return;

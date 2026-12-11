@@ -1,16 +1,16 @@
 // Quando modifichi l'app, aumenta il numero di versione
-const CACHE = 'moneyflow-v1.5';
-const LOCAL = ['./', 'index.html', 'style.css', 'script.js', 'gestures.js', 'features.js', 'apple-touch-icon.png', 'manifest.webmanifest',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon-48.png', 'icons/apple-touch-icon.png'];
-const FA = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/';
-const REMOTE = [FA + 'css/all.min.css', FA + 'webfonts/fa-solid-900.woff2',
-  'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap'];
-const HOSTS = [location.host, 'cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
+const CACHE = 'moneyflow-v10';
+// file indispensabili: se uno manca l'installazione fallisce, così non resta una copia a metà
+const CORE = ['./', 'index.html', 'style.css', 'script.js', 'gestures.js', 'features.js', 'manifest.webmanifest',
+  'fonts/inter-latin-wght-normal.woff2', 'fonts/fa-subset.woff2'];
+// icone: se una manca l'app si installa comunque
+const ICONS = ['apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon-48.png',
+  'icons/apple-touch-icon.png', 'icons/maskable-192.png', 'icons/maskable-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(async c => {
-    await c.addAll(LOCAL.map(u => new Request(u, {cache: 'reload'})));
-    await Promise.allSettled(REMOTE.map(u => c.add(u)));
+    await c.addAll(CORE.map(u => new Request(u, {cache: 'reload'})));
+    await Promise.allSettled(ICONS.map(u => c.add(new Request(u, {cache: 'reload'}))));
     await self.skipWaiting();
   }));
 });
@@ -21,16 +21,16 @@ self.addEventListener('activate', e => {
     .then(() => self.clients.claim()));
 });
 
-// Risponde subito dalla cache e intanto aggiorna la copia dalla rete
+// Solo risorse dell'app stessa (nessun server esterno). Risponde dalla cache e intanto aggiorna la copia dalla rete
 self.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET' || !HOSTS.includes(new URL(req.url).host)) return;
+  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   const cache = caches.open(CACHE);
   const network = fetch(req).then(async res => {
-    if (res.ok || res.type === 'opaque') await (await cache).put(req, res.clone());
+    if (res.ok) await (await cache).put(req, res.clone());
     return res;
   });
   e.waitUntil(network.catch(() => {}));
-  e.respondWith(cache.then(c => c.match(req, {ignoreVary: true, ignoreSearch: req.mode === 'navigate'}))
+  e.respondWith(cache.then(c => c.match(req, {ignoreVary: true, ignoreSearch: true}))
     .then(hit => hit || network));
 });
